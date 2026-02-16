@@ -17,8 +17,6 @@ from sklearn.preprocessing import LabelEncoder, StandardScaler
 from sklearn.pipeline import make_pipeline
 import os
 
-
-
 # Try importing XGBoost
 try:
     from xgboost import XGBClassifier
@@ -39,30 +37,30 @@ class ModernClassifier:
         self.model_type = model_type.lower()
         self.probability_threshold = probability_threshold
         self.le = LabelEncoder()
-        
+
         # --- Random Forest ---
         if self.model_type == 'rf':
             rf_params = {
-                'n_estimators': 100, 
-                'n_jobs': -1, 
+                'n_estimators': 100,
+                'n_jobs': -1,
                 'random_state': 42
             }
-             # Choose whatever the user gave
+            # Choose whatever the user gave
             rf_params.update(kwargs)
-            
+
             self.model = RandomForestClassifier(**rf_params)
-            
+
         # --- XGBoost ---
         elif self.model_type == 'xgb':
             if not HAS_XGB:
                 raise ImportError("XGBoost is not installed. Run 'pip install xgboost'")
-            
+
             xgb_args = {
                 'n_estimators': 100,
                 'eval_metric': 'mlogloss',
                 'random_state': 42
             }
-            
+
             # GPU Support for XGBoost
             if use_gpu:
                 try:
@@ -72,32 +70,32 @@ class ModernClassifier:
                 except:
                     # Older syntax fallback
                     xgb_args['tree_method'] = 'gpu_hist'
-                
+
                 print(f"XGBoost GPU mode enabled.")
-                
+
             xgb_args.update(kwargs)
             self.model = XGBClassifier(**xgb_args)
-            
+
         # --- Logistic Regression ---
         elif self.model_type == 'logreg':
             logreg_params = {
-                'penalty': 'l2', 
-                'solver': 'lbfgs', 
-                #'l1_ratio': 0.5,
+                'penalty': 'l2',
+                'solver': 'lbfgs',
+                # 'l1_ratio': 0.5,
                 'C': 10.0,
                 'max_iter': 2000,
                 'n_jobs': -1,
                 'random_state': 42
             }
             logreg_params.update(kwargs)
-            
+
             self.model = make_pipeline(
                 StandardScaler(),
                 LogisticRegression(**logreg_params)
             )
         else:
             raise ValueError(f"Unknown model type: {model_type}")
-            
+
         self.is_fitted = False
 
     def _prepare_data(self, dataset, max_blocks_per_video=None, seed=42):
@@ -111,77 +109,76 @@ class ModernClassifier:
         """
         if seed is not None:
             np.random.seed(seed)
-    
+
         # 1) Inventory: count how many blocks exist per class (respecting max_blocks_per_video)
         class_totals = {}
         video_counts = {}  # number of videos per class (used to split the per-class budget)
-    
+
         for class_name, video_list in dataset.items():
             total_blocks = 0
             valid_videos = 0
-    
+
             for video_data in video_list:
                 # Count available blocks for this video
                 n = len(video_data["features"])
-    
+
                 # Respect the manual cap per video (e.g., 50k) if provided
                 if max_blocks_per_video is not None:
                     n = min(n, max_blocks_per_video)
-    
+
                 total_blocks += n
                 valid_videos += 1
-    
+
             class_totals[class_name] = total_blocks
             video_counts[class_name] = valid_videos
-    
+
         # Compute the balancing budget: smallest class total blocks
         min_total = min(class_totals.values())
         print(f"   -> Balancing Strategy: All classes limited to {min_total} blocks total.")
-    
+
         # 2) Collect data under the new balanced constraints
         X_list = []
         y_list = []
-    
+
         for class_name, video_list in dataset.items():
             # Compute target blocks per video for this class (equal split)
             n_videos = video_counts[class_name]
             if n_videos == 0:
                 continue
-    
+
             target_per_video = int(min_total / n_videos)
-    
+
             for video_data in video_list:
                 feats = video_data["features"].astype(np.float32)
                 n_avail = len(feats)
-    
+
                 # Respect manual per-video cap first
                 limit = n_avail
                 if max_blocks_per_video is not None:
                     limit = min(limit, max_blocks_per_video)
-    
+
                 # Apply balancing quota: take the minimum of what we can take and what we want to take
                 final_count = min(limit, target_per_video)
-    
+
                 # Randomly sample blocks from this video (no replacement)
                 if n_avail > final_count:
                     indices = np.random.choice(n_avail, final_count, replace=False)
                     feats = feats[indices]
-    
+
                 X_list.append(feats)
                 y_list.append(np.full(feats.shape[0], class_name))
-    
+
         if not X_list:
             raise ValueError("Dataset is empty.")
-    
+
         X = np.vstack(X_list)
         y = np.concatenate(y_list)
-    
+
         # Sanity check: print final distribution
         unique, counts = np.unique(y, return_counts=True)
         print(f"   -> Final training distribution: {dict(zip(unique, counts))}")
-    
+
         return X, y
-    
 
     def fit(self, dataset, max_blocks_per_video=None, seed=42):
         """
@@ -193,10 +190,10 @@ class ModernClassifier:
         print(f"Preparing data for {self.model_type.upper()}...")
         if max_blocks_per_video:
             print(f"   -> Subsampling max {max_blocks_per_video} blocks per video (Seed={seed}).")
-            
+
         X, y_raw = self._prepare_data(dataset, max_blocks_per_video, seed)
         y_encoded = self.le.fit_transform(y_raw)
-        
+
         print(f"Training {self.model_type.upper()} on {X.shape[0]} blocks...")
         self.model.fit(X, y_encoded)
         self.is_fitted = True
@@ -205,26 +202,26 @@ class ModernClassifier:
     def predict_blocks(self, features):
         if not self.is_fitted:
             raise RuntimeError("Model is not fitted.")
-            
+
         probs = self.model.predict_proba(features)
         max_probs = np.max(probs, axis=1)
         pred_indices = np.argmax(probs, axis=1)
-        
+
         pred_labels = self.le.inverse_transform(pred_indices)
         final_labels = np.array(pred_labels, dtype=object)
-        
+
         low_confidence_mask = max_probs < self.probability_threshold
         final_labels[low_confidence_mask] = 'Unclassified'
-        
+
         return final_labels
 
     def predict_video(self, features):
         block_labels = self.predict_blocks(features)
         valid_labels = block_labels[block_labels != 'Unclassified']
-        
+
         if len(valid_labels) == 0:
             return "Unclassified", {}
-            
+
         unique, counts = np.unique(valid_labels, return_counts=True)
         vote_dict = dict(zip(unique, counts))
         return unique[np.argmax(counts)], vote_dict
@@ -244,7 +241,7 @@ def split_dataset_by_video(dataset, test_ratio=0.25, seed=42):
     random.seed(seed)
     train_dataset = {}
     test_dataset = {}
-    
+
     total_train_vids = 0
     total_test_vids = 0
 
@@ -253,26 +250,26 @@ def split_dataset_by_video(dataset, test_ratio=0.25, seed=42):
     for label, video_list in dataset.items():
         vids = video_list.copy()
         random.shuffle(vids)
-        
+
         n_test = max(1, int(len(vids) * test_ratio))
         n_train = len(vids) - n_test
-        
+
         train_dataset[label] = vids[:n_train]
         test_dataset[label] = vids[n_train:]
-        
+
         total_train_vids += n_train
         total_test_vids += n_test
-        
+
     print(f"Split Complete: {total_train_vids} Train videos, {total_test_vids} Test videos.")
     return train_dataset, test_dataset
 
-def train_and_evaluate(train_dataset, test_dataset, model_type='rf', use_gpu=False, 
+
+def train_and_evaluate(train_dataset, test_dataset, model_type='rf', use_gpu=False,
                        save_path=None, max_blocks_for_training=None, seed=42, **kwargs):
-    
     # Init and Train
     clf = ModernClassifier(model_type=model_type, use_gpu=use_gpu, **kwargs)
     clf.fit(train_dataset, max_blocks_per_video=max_blocks_for_training, seed=seed)
-    
+
     if save_path:
         clf.save(save_path)
 
@@ -284,32 +281,32 @@ def train_and_evaluate(train_dataset, test_dataset, model_type='rf', use_gpu=Fal
 
     correct_videos = 0
     total_videos = 0
-    
+
     # Aggregators for global stats
     global_classified_blocks = 0
     global_correct_blocks = 0
     global_total_blocks = 0
-    
+
     for true_label, video_list in test_dataset.items():
         for vid_data in video_list:
             total_videos += 1
             features = vid_data['features']
-            
+
             # Video Level Prediction
             pred_label, vote_dict = clf.predict_video(features)
             is_video_correct = (pred_label == true_label)
             if is_video_correct:
                 correct_videos += 1
-            
+
             # Block Level Analysis
             block_preds = clf.predict_blocks(features)
             n_total = len(block_preds)
-            
+
             # Coverage: How many blocks were NOT 'Unclassified'?
             classified_mask = (block_preds != 'Unclassified')
             n_classified = np.sum(classified_mask)
             coverage_pct = (n_classified / n_total) * 100 if n_total > 0 else 0
-            
+
             # Precision: Out of classified, how many match True Label?
             if n_classified > 0:
                 valid_preds = block_preds[classified_mask]
@@ -318,33 +315,36 @@ def train_and_evaluate(train_dataset, test_dataset, model_type='rf', use_gpu=Fal
             else:
                 n_correct_valid = 0
                 precision_pct = 0.0
-            
+
             global_total_blocks += n_total
             global_classified_blocks += n_classified
             global_correct_blocks += n_correct_valid
-            
+
             vid_mark = "V" if is_video_correct else "X"
-            short_name = vid_data['video_name'][:23] + ".." if len(vid_data['video_name']) > 25 else vid_data['video_name']
-            
-            print(f"{short_name:<25} | {true_label:<8} | {pred_label:<8} | {vid_mark:<4} | {coverage_pct:6.1f} | {precision_pct:6.1f}")
+            short_name = vid_data['video_name'][:23] + ".." if len(vid_data['video_name']) > 25 else vid_data[
+                'video_name']
+
+            print(
+                f"{short_name:<25} | {true_label:<8} | {pred_label:<8} | {vid_mark:<4} | {coverage_pct:6.1f} | {precision_pct:6.1f}")
 
     # Final Summary
     vid_accuracy = (correct_videos / total_videos) * 100 if total_videos > 0 else 0
-    
+
     # Global Precision calculation
     global_precision = 0
     if global_classified_blocks > 0:
         global_precision = (global_correct_blocks / global_classified_blocks) * 100
-        
+
     global_coverage = (global_classified_blocks / global_total_blocks) * 100 if global_total_blocks > 0 else 0
-    
+
     print("-" * len(header))
     print(f"=== SUMMARY ({model_type.upper()}) ===")
     print(f"Video Accuracy:       {vid_accuracy:.1f}% ({correct_videos}/{total_videos})")
     print(f"Block Coverage:       {global_coverage:.1f}%")
     print(f"Block Precision:      {global_precision:.1f}%")
-    
+
     return vid_accuracy, clf
+
 
 # ==========================================
 # Hyperparameter Optimization Tools
@@ -354,12 +354,14 @@ def _sig_from_params(params: dict, cols: list):
     # Deterministic signature based on a fixed column order (string-cast to match CSV behavior)
     return tuple(str(params[c]) for c in cols)
 
+
 def _build_existing_sigs(df: pd.DataFrame, cols: list):
     # Build a set of unique param signatures from an existing results dataframe (ignores thresh)
     if df is None or df.empty or not cols:
         return set()
     dfu = df[cols].astype(str).drop_duplicates()
     return set(map(tuple, dfu.to_numpy()))
+
 
 def evaluate_preds_list(y_true_list, y_pred_list):
     """
@@ -372,6 +374,7 @@ def evaluate_preds_list(y_true_list, y_pred_list):
         if true == pred:
             correct += 1
     return correct / total if total > 0 else 0
+
 
 def run_grid_search(dataset, param_grid, seeds=[42], thresholds=[0.6],
                     model_type='xgb', output_file="grid_search_results.csv"):
@@ -443,10 +446,10 @@ def run_grid_search(dataset, param_grid, seeds=[42], thresholds=[0.6],
         sig = _sig_from_params(params, cols_for_sig) if cols_for_sig else None
 
         if sig is not None and sig in existing_sigs:
-            print(f"[{i+1}/{len(combinations)}] Skipping already tested: {params}")
+            print(f"[{i + 1}/{len(combinations)}] Skipping already tested: {params}")
             continue
 
-        print(f"[{i+1}/{len(combinations)}] Testing params: {params}")
+        print(f"[{i + 1}/{len(combinations)}] Testing params: {params}")
 
         seed_metrics = []
 

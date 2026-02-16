@@ -2,7 +2,7 @@
 import cv2
 import numpy as np
 import os
-from modules import features, video_utils
+from code.modules import features, video_utils
 
 def create_colored_overlay(frame_gray, classification_map, color_dict):
     """Creates the colored block overlay."""
