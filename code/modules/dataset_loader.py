@@ -8,7 +8,7 @@ import os
 import pandas as pd
 import numpy as np
 import cv2
-from modules import video_utils, features
+from code.modules import video_utils, features
 
 def load_dataset_from_csv(data_dir, csv_path, block_size=(5,5,5), activity_threshold=2.0, only_fixed_camera=False, include_motion_context=False):
     """

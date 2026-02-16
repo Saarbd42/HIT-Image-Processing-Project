@@ -1,11 +1,30 @@
+from pickle import NONE
+
 import matplotlib.pyplot as plt
 from sklearn.metrics import confusion_matrix
-from modules import style_classifier, visualization
+from code.modules import style_classifier, visualization
 import seaborn as sns
 import numpy as np
 import os
+from data.parse_dataset import parse_data_set
 
-def create_video_visualization(classifier):
+def reconstruct_original_paper(data_path, csv_file_path):
+    print("Extracting features from Video Dataset...")
+    full_dataset = parse_data_set(data_path, csv_file_path)
+
+    print("Training Classifier...")
+    classifier = fit_classifier(full_dataset, model_path=None, plot_dir=None)
+
+    print("Calculating 3 classes classification results...")
+    paper_reconstructing_cross_validation_3_classes(full_dataset)
+
+    print("Calculating 2 classes classification results...")
+    paper_reconstruction_cross_validation_2_classes(full_dataset)
+
+    print("Creating Video Visualization...")
+    create_example_video_visualization(classifier, test_path, vis_dir)
+
+def create_example_video_visualization(classifier, test_path, vis_dir):
     # Colors for Vis
     my_colors = {
         'squats': (0, 0, 255),  # Red (BGR in OpenCV)
@@ -263,3 +282,40 @@ def paper_reconstructing_cross_validation_3_classes(full_dataset):
         plt.ylabel('True')
         plt.show()
 
+def fit_classifier(full_dataset, model_path, plot_dir):
+    # --- Initialize and Train ---
+    # We use 100 bins like the paper
+    classifier = style_classifier.StyleClassifier(num_bins=100)
+
+    classifier.fit(full_dataset)
+
+    # --- Save Model ---
+    if model_path is not None:
+        classifier.save(model_path)
+
+    # --- Visualization (Sanity Check) ---
+    # A random feature indexcdistributions comparison
+    feature_idx = 5
+    x_axis = classifier.bin_edges[:-1]
+
+    plt.figure(figsize=(10, 6))
+    for class_name in classifier.classes_:
+        prob_dist = classifier.distributions[class_name][feature_idx]
+        plt.plot(x_axis, prob_dist, label=class_name, linewidth=2)
+
+    plt.title(f"Distribution of DCT Feature #{feature_idx} by Activity")
+    plt.xlabel("Coefficient Absolute Value")
+    plt.ylabel("Probability Density")
+    plt.legend()
+    plt.grid(True, alpha=0.3)
+
+    print(f"saved distribution of DCT Feature #{feature_idx} by Activity")
+    if plot_dir is not None:
+        os.makedirs(plot_dir, exist_ok=True)
+        save_path = os.path.join(plot_dir, f"DCT_feature_{feature_idx}_activity.png")
+        plt.savefig(save_path, dpi=300, bbox_inches="tight")
+    else:
+        plt.show()
+
+    plt.close()
+    return classifier

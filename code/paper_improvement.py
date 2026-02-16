@@ -1,10 +1,55 @@
 import os
-from modules import classifiers_imp1
-from modules import style_classifier, visualization
+from code.modules import classifiers_imp1
+from code.modules import style_classifier, visualization
 import pickle
 import pandas as pd
 import numpy as np
 
+def run_improvement_pipeline():
+    pass
+
+def final_test_and_visualizations(final_model_save_path, test_path, vis_dir):
+    # Colors for Vis
+    my_colors = {
+        'squats': (0, 0, 255),  # Red (BGR in OpenCV)
+        'pushups': (255, 0, 0),  # Blue
+        'situps': (0, 255, 0),  # Green
+    }
+
+    # Load the trained model
+    print(f"Loading final model from: {final_model_save_path}")
+    final_model = classifiers_imp1.ModernClassifier.load(final_model_save_path)
+
+    # Build the test video list
+    VIDEO_EXTS = ('.mp4', '.mov', '.avi', '.mkv', '.webm', '.m4v')
+    test_videos = [
+        os.path.join(test_path, f)
+        for f in sorted(os.listdir(test_path))
+        if f.lower().endswith(VIDEO_EXTS)
+    ]
+    print(f"Found {len(test_videos)} test videos.")
+
+    # Run visualization (Triple View)
+    for video_path in test_videos:
+        base = os.path.splitext(os.path.basename(video_path))[0]
+        out_path = os.path.join(vis_dir, f'triple_view_{base}.mp4')
+
+        print(f"Processing: {base}...")
+
+        visualization.visualize_triple_view(
+            video_path=video_path,
+            model=final_model,
+            output_path=out_path,
+            block_size=(5, 5, 5),
+            activity_threshold=2.0,
+            colors=my_colors,
+            target_height=360,
+            include_motion_context=True
+        )
+
+        print(f"Saved to: {out_path}")
+
+    print("All visualizations created")
 
 def training_final_model(imp_features_path, gridsearch_output_path, final_model_save_path):
     # --- 0) Sanity Check: Ensure Dataset is Ready ---

@@ -1,8 +1,14 @@
-
 1. implement run_experiment.py
-2. complete the readme
-3. write requirements.txt
 
+    a. original paper
+        1) make sure it saves plots.
+        2) add the final visualization
+        3) make sure it all works together and runs
 
-4. add reading_notes.pdf
-5. add results visualizations
+    b. improvement
+        1) make sure it saves plots.
+        2) add the final visualization
+        3) make sure it all works together and runs
+
+2. write requirements.txt
+

@@ -2,7 +2,7 @@
 
 This document lists our use of AI tools (ChatGPT, Gemini) in the project, as required. We verified all AI-generated content to ensure correctness.
 
-### We mainly used AI in 3 areas: theoretical understanding,  code optimization, and  very-technical code segments such as visualizations. Below is a concise summary and key examples illustrating the principles of use.
+### We mainly used AI in 3 areas: theoretical understanding,  code optimization, and visualizations/help with code clarity. Below is a concise summary and key examples illustrating the principles of use.
 
 ## 1. Theory & Concepts
 
@@ -21,8 +21,9 @@ This document lists our use of AI tools (ChatGPT, Gemini) in the project, as req
 
 ## 3. Visualization
 
-| Task | AI Contribution | Verification Method |
-|------|-----------------|---------------------|
+| Task | AI Contribution           | Verification Method                                                                           |
+|------|---------------------------|-----------------------------------------------------------------------------------------------|
 | **Video Generation** | Wrote code to create our own visualizations "tripled" (Original, Input, Output vids side-by-side). | **Visual Check:** We watched the output videos to ensure the alignment and labels were correct. |
-| **Graph Styling** | Provided code to improve graph colors and style. | Verified that the data values in the plots remained correct. |
-| **Code Clarity** | Improve code readability by adding comments and headings. | Logic & sanity check. |
+| **Graph Styling** | Provided code to improve graph colors and style. | Verified that the data values in the plots remained correct.                                  |
+| **Code Clarity** | Improve code readability by adding comments and headings. | Logic & sanity check.                                                                         |
+| **Project README** | Helped us draft the readme| manual inspection of every word                                                           |
