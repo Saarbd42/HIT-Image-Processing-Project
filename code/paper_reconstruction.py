@@ -8,23 +8,23 @@ import numpy as np
 import os
 from data.parse_dataset import parse_data_set
 
-def reconstruct_original_paper(data_path, csv_file_path):
-    print("Extracting features from Video Dataset...")
+def reconstruct_original_paper(data_path, csv_file_path, results_dir):
+    print("Extracting features from Video Dataset (Stage 1/5)...")
     full_dataset = parse_data_set(data_path, csv_file_path)
 
-    print("Training Classifier...")
-    classifier = fit_classifier(full_dataset, model_path=None, plot_dir=None)
+    print("Training Classifier (Stage 2/5)... ")
+    classifier = fit_classifier(full_dataset, results_dir, model_path=None)
 
-    print("Calculating 3 classes classification results...")
-    paper_reconstructing_cross_validation_3_classes(full_dataset)
+    print("Calculating 3 classes classification results (Stage 3/5)...")
+    paper_reconstructing_cross_validation_3_classes(full_dataset, results_dir)
 
-    print("Calculating 2 classes classification results...")
-    paper_reconstruction_cross_validation_2_classes(full_dataset)
+    print("Calculating 2 classes classification results (Stage 4/5)...")
+    paper_reconstruction_cross_validation_2_classes(full_dataset, results_dir)
 
-    print("Creating Video Visualization...")
-    create_example_video_visualization(classifier, test_path, vis_dir)
+    print("Creating Video Visualization (Stage 5/5)...")
+    create_example_video_visualization(classifier, os.path.join(data_path, "situps"), results_dir)
 
-def create_example_video_visualization(classifier, test_path, vis_dir):
+def create_example_video_visualization(classifier, test_path, results_dir, one_video=True):
     # Colors for Vis
     my_colors = {
         'squats': (0, 0, 255),  # Red (BGR in OpenCV)
@@ -44,7 +44,8 @@ def create_example_video_visualization(classifier, test_path, vis_dir):
     # Run triple-view per video and save
     for video_path in test_videos:
         base = os.path.splitext(os.path.basename(video_path))[0]
-        out_path = os.path.join(vis_dir, f'triple_view_{base}.mp4')
+        os.makedirs(os.path.join(results_dir, "video_visualizations"), exist_ok=True)
+        out_path = os.path.join(results_dir, "video_visualizations", f'triple_view_{base}.mp4')
 
         visualization.visualize_triple_view(
             video_path=video_path,
@@ -55,11 +56,11 @@ def create_example_video_visualization(classifier, test_path, vis_dir):
             colors=my_colors,
             target_height=360
         )
-
         print(f"Video created successfully: {out_path}")
-    return
+        if one_video:
+            break
 
-def paper_reconstruction_cross_validation_2_classes(full_dataset):
+def paper_reconstruction_cross_validation_2_classes(full_dataset, results_dir):
     # --- Configuration ---
     CLASSES_TO_KEEP = ['squats', 'pushups']
     print(f"Running Leave-One-Video-Out CV")
@@ -169,9 +170,17 @@ def paper_reconstruction_cross_validation_2_classes(full_dataset):
         plt.title(f'LOVO Matrix (Vid Acc: {avg_vid_acc:.1%})')
         plt.xlabel('Predicted')
         plt.ylabel('True')
-        plt.show()
 
-def paper_reconstructing_cross_validation_3_classes(full_dataset):
+        if results_dir is not None:
+            print(f"saving 2-class LOVO Matrix in {results_dir}")
+            os.makedirs(results_dir, exist_ok=True)
+            save_path = os.path.join(results_dir, f"2-class LOVO Matrix.png")
+            plt.savefig(save_path, dpi=300, bbox_inches="tight")
+            print(f"saved 2-class LOVO Matrix in {results_dir}")
+        else:
+            plt.show()
+
+def paper_reconstructing_cross_validation_3_classes(full_dataset, results_dir):
     # --- Configuration ---
     CLASSES_TO_KEEP = ['squats', 'pushups', 'situps']
     print(f"Running Leave-One-Video-Out CV")
@@ -280,9 +289,17 @@ def paper_reconstructing_cross_validation_3_classes(full_dataset):
         plt.title(f'LOVO Matrix (Vid Acc: {avg_vid_acc:.1%})')
         plt.xlabel('Predicted')
         plt.ylabel('True')
-        plt.show()
 
-def fit_classifier(full_dataset, model_path, plot_dir):
+        if results_dir is not None:
+            print(f"saving 3-class LOVO Matrix in {results_dir}")
+            os.makedirs(results_dir, exist_ok=True)
+            save_path = os.path.join(results_dir, f"3-class LOVO Matrix.png")
+            plt.savefig(save_path, dpi=300, bbox_inches="tight")
+            print(f"saved 3-class LOVO Matrix in {results_dir}")
+        else:
+            plt.show()
+
+def fit_classifier(full_dataset, plot_dir, model_path):
     # --- Initialize and Train ---
     # We use 100 bins like the paper
     classifier = style_classifier.StyleClassifier(num_bins=100)
@@ -309,11 +326,12 @@ def fit_classifier(full_dataset, model_path, plot_dir):
     plt.legend()
     plt.grid(True, alpha=0.3)
 
-    print(f"saved distribution of DCT Feature #{feature_idx} by Activity")
     if plot_dir is not None:
+        print(f"saving distribution of DCT Feature #{feature_idx} by Activity in {plot_dir}")
         os.makedirs(plot_dir, exist_ok=True)
         save_path = os.path.join(plot_dir, f"DCT_feature_{feature_idx}_activity.png")
         plt.savefig(save_path, dpi=300, bbox_inches="tight")
+        print(f"saved distribution of DCT Feature #{feature_idx} by Activity in {plot_dir}")
     else:
         plt.show()
 

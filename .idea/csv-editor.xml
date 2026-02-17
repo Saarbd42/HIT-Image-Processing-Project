@@ -10,6 +10,20 @@
             </Attribute>
           </value>
         </entry>
+        <entry key="\results\improvement_experiment_17-2-2026_10-27\xgboost_hyperparameters_tuning.csv">
+          <value>
+            <Attribute>
+              <option name="separator" value="," />
+            </Attribute>
+          </value>
+        </entry>
+        <entry key="\results\improvement_experiment_17-2-2026_11-36\xgboost_hyperparameters_tuning.csv">
+          <value>
+            <Attribute>
+              <option name="separator" value="," />
+            </Attribute>
+          </value>
+        </entry>
       </map>
     </option>
   </component>

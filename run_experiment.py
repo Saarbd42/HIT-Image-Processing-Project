@@ -3,6 +3,7 @@ import sys
 from code.paper_reconstruction import reconstruct_original_paper
 from code.paper_improvement import run_improvement_pipeline
 import os
+from datetime import datetime
 
 # Define Paths
 base_dir = os.path.dirname(os.path.abspath(__file__))
@@ -27,12 +28,19 @@ def parse_args():
 def main():
     args = parse_args()
 
+    now = datetime.now()
+    results_dir = os.path.join(base_dir, "results", f"{str(args.mode)}_experiment_{now.day}-{now.month}-{now.year}_{now.hour}-{now.minute}")
+    try:
+        os.mkdir(results_dir)
+    except FileExistsError:
+        print(f"directory {results_dir} already exists")
+    print(f"created directory {results_dir}")
+
     if args.mode == "baseline":
-        reconstruct_original_paper(data_path, csv_file_path, output_features)
+        reconstruct_original_paper(data_path, csv_file_path, results_dir)
 
     elif args.mode == "improvement":
-        run_improvement_pipeline()
-
+        run_improvement_pipeline(data_path, csv_file_path, results_dir)
     else:
         print("Unknown mode.")
         sys.exit(1)
